@@ -6,6 +6,6 @@ namespace Mesh247.Application.Features.Authentication.Commands.ResetPassword;
 
 public sealed record ResetPasswordCommand(
     string Email,
-    string Token,
+    string Otp,
     string NewPassword,
     string ConfirmNewPassword) : IRequest<Result<MessageResponseDto>>;

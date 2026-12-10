@@ -6,6 +6,8 @@ public interface IUnitOfWork
 {
     IRefreshTokenRepository RefreshTokens { get; }
 
+    IPasswordResetOtpRepository PasswordResetOtps { get; }
+
     IWorkProfileRepository WorkProfiles { get; }
 
     ICheckInRepository CheckIns { get; }

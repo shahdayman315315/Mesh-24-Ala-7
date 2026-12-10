@@ -34,13 +34,8 @@ public interface IIdentityAuthService
         string password,
         CancellationToken cancellationToken = default);
 
-    Task<string> GenerateEncodedPasswordResetTokenAsync(
+    Task<IdentityPasswordResetResult> ResetPasswordForVerifiedUserAsync(
         ApplicationUser user,
-        CancellationToken cancellationToken = default);
-
-    Task<IdentityPasswordResetResult> ResetPasswordAsync(
-        ApplicationUser user,
-        string encodedToken,
         string newPassword,
         CancellationToken cancellationToken = default);
 }

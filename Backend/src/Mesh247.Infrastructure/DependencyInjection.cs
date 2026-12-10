@@ -44,6 +44,7 @@ public static class DependencyInjection
 
         services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IPasswordResetOtpRepository, PasswordResetOtpRepository>();
         services.AddScoped<IWorkProfileRepository, WorkProfileRepository>();
         services.AddScoped<ICheckInRepository, CheckInRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -129,7 +130,13 @@ public static class DependencyInjection
                 "CheckInRetry:MaxAttempts must be at least 1.")
             .ValidateOnStart();
 
+        services.AddOptions<PasswordResetOtpOptions>()
+            .Bind(configuration.GetSection(PasswordResetOtpOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.AddSingleton<IRiskClassifier, RiskClassifier>();
+        services.AddSingleton<IOtpService, OtpService>();
 
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IIdentityAuthService, IdentityAuthService>();

@@ -2,8 +2,9 @@ namespace Mesh247.Application.Interfaces.Services;
 
 public interface IEmailService
 {
-    Task SendPasswordResetEmailAsync(
+    Task SendPasswordResetOtpEmailAsync(
         string toEmail,
-        string resetLink,
+        string otpCode,
+        int expiryMinutes,
         CancellationToken cancellationToken = default);
 }

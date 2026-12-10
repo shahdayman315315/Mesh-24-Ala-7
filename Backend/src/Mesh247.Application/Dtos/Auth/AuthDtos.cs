@@ -32,9 +32,13 @@ public sealed record AuthTokensResponseDto(
 public sealed record ForgotPasswordRequestDto(
     string Email);
 
+public sealed record VerifyResetOtpRequestDto(
+    string Email,
+    string Otp);
+
 public sealed record ResetPasswordRequestDto(
     string Email,
-    string Token,
+    string Otp,
     string NewPassword,
     string ConfirmNewPassword);
 

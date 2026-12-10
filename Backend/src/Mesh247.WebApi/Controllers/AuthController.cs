@@ -6,9 +6,11 @@ using Mesh247.Application.Features.Authentication.Commands.Logout;
 using Mesh247.Application.Features.Authentication.Commands.RefreshToken;
 using Mesh247.Application.Features.Authentication.Commands.Register;
 using Mesh247.Application.Features.Authentication.Commands.ResetPassword;
+using Mesh247.Application.Features.Authentication.Commands.VerifyResetOtp;
 using Mesh247.WebApi.Extensions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Mesh247.WebApi.Controllers;
 
@@ -98,12 +100,14 @@ public sealed class AuthController : ApiControllerBase
     }
 
     /// <summary>
-    /// Initiates a password reset flow and sends a reset link if the account exists.
+    /// Initiates a password reset flow and sends a 6-digit OTP to the email if the account exists.
     /// </summary>
     [HttpPost("forgot-password")]
     [AllowAnonymous]
+    [EnableRateLimiting("OtpRequestPolicy")]
     [ProducesResponseType(typeof(MessageResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> ForgotPassword(
         [FromBody] ForgotPasswordRequestDto request,
         CancellationToken cancellationToken)
@@ -114,20 +118,41 @@ public sealed class AuthController : ApiControllerBase
     }
 
     /// <summary>
-    /// Resets an employee's password using a valid password reset token.
+    /// Verifies a 6-digit password reset OTP without consuming it.
     /// </summary>
-    [HttpPost("reset-password")]
+    [HttpPost("verify-reset-otp")]
     [AllowAnonymous]
+    [EnableRateLimiting("OtpVerifyPolicy")]
     [ProducesResponseType(typeof(MessageResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> VerifyResetOtp(
+        [FromBody] VerifyResetOtpRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        var command = new VerifyResetOtpCommand(request.Email, request.Otp);
+        var result = await _sender.Send(command, cancellationToken);
+        return ToActionResult(result);
+    }
+
+    /// <summary>
+    /// Resets an employee's password using a valid 6-digit OTP and atomically consumes the OTP.
+    /// </summary>
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting("OtpVerifyPolicy")]
+    [ProducesResponseType(typeof(MessageResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> ResetPassword(
         [FromBody] ResetPasswordRequestDto request,
         CancellationToken cancellationToken)
     {
         var command = new ResetPasswordCommand(
             request.Email,
-            request.Token,
+            request.Otp,
             request.NewPassword,
             request.ConfirmNewPassword);
 

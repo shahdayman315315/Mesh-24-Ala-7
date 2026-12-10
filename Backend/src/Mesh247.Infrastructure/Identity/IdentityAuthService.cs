@@ -1,8 +1,6 @@
-using System.Text;
 using Mesh247.Application.Interfaces.Services;
 using Mesh247.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.WebUtilities;
 
 namespace Mesh247.Infrastructure.Identity;
 
@@ -78,36 +76,17 @@ public sealed class IdentityAuthService : IIdentityAuthService
         return PasswordVerificationStatus.InvalidCredentials;
     }
 
-    public async Task<string> GenerateEncodedPasswordResetTokenAsync(
+    public async Task<IdentityPasswordResetResult> ResetPasswordForVerifiedUserAsync(
         ApplicationUser user,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        var rawToken = await _userManager.GeneratePasswordResetTokenAsync(user);
-        return WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
-    }
-
-    public async Task<IdentityPasswordResetResult> ResetPasswordAsync(
-        ApplicationUser user,
-        string encodedToken,
         string newPassword,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        string decodedToken;
-        try
-        {
-            var tokenBytes = WebEncoders.Base64UrlDecode(encodedToken);
-            decodedToken = Encoding.UTF8.GetString(tokenBytes);
-        }
-        catch (FormatException)
-        {
-            return new IdentityPasswordResetResult(false, true, new Dictionary<string, string[]>());
-        }
-
-        var identityResult = await _userManager.ResetPasswordAsync(user, decodedToken, newPassword);
+        // Use ASP.NET Core Identity's internal reset token flow so password hashing,
+        // password policy validation, and SecurityStamp rotation are all enforced by Identity.
+        var internalToken = await _userManager.GeneratePasswordResetTokenAsync(user);
+        var identityResult = await _userManager.ResetPasswordAsync(user, internalToken, newPassword);
         if (identityResult.Succeeded)
         {
             return new IdentityPasswordResetResult(true, false, new Dictionary<string, string[]>());

@@ -24,18 +24,20 @@ public sealed class SmtpEmailService : IEmailService
         _logger = logger;
     }
 
-    public async Task SendPasswordResetEmailAsync(
+    public async Task SendPasswordResetOtpEmailAsync(
         string toEmail,
-        string resetLink,
+        string otpCode,
+        int expiryMinutes,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toEmail);
-        ArgumentException.ThrowIfNullOrWhiteSpace(resetLink);
+        ArgumentException.ThrowIfNullOrWhiteSpace(otpCode);
 
-        var subject = "Mesh 24/7 — Password Reset Request";
+        var subject = "Mesh 24/7 — Password Reset Verification Code";
         var body =
             "A password reset was requested for your Mesh 24/7 account.\n\n" +
-            $"Reset link: {resetLink}\n\n" +
+            $"Your 6-digit verification code is: {otpCode}\n\n" +
+            $"This code will expire in {expiryMinutes} minutes.\n\n" +
             "If you did not request this, you can safely ignore this email.";
 
         var hasSmtpHost = !string.IsNullOrWhiteSpace(_settings.Host) &&

@@ -507,6 +507,7 @@ public sealed class CheckInRetryTests
         public bool IsInTransaction => Volatile.Read(ref _activeTransactions) > 0;
 
         public IRefreshTokenRepository RefreshTokens => throw new NotImplementedException();
+        public IPasswordResetOtpRepository PasswordResetOtps => throw new NotImplementedException();
         public IWorkProfileRepository WorkProfiles { get; }
         public ICheckInRepository CheckIns { get; }
 

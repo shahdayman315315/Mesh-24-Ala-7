@@ -423,6 +423,7 @@ public sealed class CheckInMlIntegrationTests
         public bool ThrowDuplicateOnPredictionInsert { get; set; }
 
         public IRefreshTokenRepository RefreshTokens => throw new NotImplementedException();
+        public IPasswordResetOtpRepository PasswordResetOtps => throw new NotImplementedException();
         public IWorkProfileRepository WorkProfiles { get; }
         public ICheckInRepository CheckIns { get; }
 

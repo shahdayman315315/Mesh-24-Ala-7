@@ -18,6 +18,8 @@ public class UnitOfWork : IUnitOfWork
 
     public IRefreshTokenRepository RefreshTokens { get; }
 
+    public IPasswordResetOtpRepository PasswordResetOtps { get; }
+
     public IWorkProfileRepository WorkProfiles { get; }
 
     public ICheckInRepository CheckIns { get; }
@@ -25,11 +27,13 @@ public class UnitOfWork : IUnitOfWork
     public UnitOfWork(
         ApplicationDbContext context,
         IRefreshTokenRepository refreshTokens,
+        IPasswordResetOtpRepository passwordResetOtps,
         IWorkProfileRepository workProfiles,
         ICheckInRepository checkIns)
     {
         _context = context;
         RefreshTokens = refreshTokens;
+        PasswordResetOtps = passwordResetOtps;
         WorkProfiles = workProfiles;
         CheckIns = checkIns;
     }

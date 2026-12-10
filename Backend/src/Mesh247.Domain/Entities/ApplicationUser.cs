@@ -15,4 +15,6 @@ public class ApplicationUser : IdentityUser
     public ICollection<CheckIn> CheckIns { get; set; } = new List<CheckIn>();
 
     public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
+
+    public ICollection<PasswordResetOtp> PasswordResetOtps { get; set; } = new List<PasswordResetOtp>();
 }

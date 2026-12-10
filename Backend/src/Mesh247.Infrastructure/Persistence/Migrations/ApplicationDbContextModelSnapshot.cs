@@ -201,6 +201,62 @@ namespace Mesh247.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Mesh247.Domain.Entities.PasswordResetOtp", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("AttemptCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime?>("ConsumedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("InvalidatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("MaxAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(5);
+
+                    b.Property<string>("OtpHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("OtpSalt")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "CreatedAtUtc")
+                        .IsDescending(false, true);
+
+                    b.ToTable("PasswordResetOtps", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PasswordResetOtps_AttemptCount", "[AttemptCount] >= 0");
+
+                            t.HasCheckConstraint("CK_PasswordResetOtps_MaxAttempts", "[MaxAttempts] >= 1");
+                        });
+                });
+
             modelBuilder.Entity("Mesh247.Domain.Entities.Prediction", b =>
                 {
                     b.Property<Guid>("Id")
@@ -576,6 +632,17 @@ namespace Mesh247.Infrastructure.Persistence.Migrations
                     b.Navigation("CheckIn");
                 });
 
+            modelBuilder.Entity("Mesh247.Domain.Entities.PasswordResetOtp", b =>
+                {
+                    b.HasOne("Mesh247.Domain.Entities.ApplicationUser", "User")
+                        .WithMany("PasswordResetOtps")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Mesh247.Domain.Entities.Prediction", b =>
                 {
                     b.HasOne("Mesh247.Domain.Entities.CheckIn", "CheckIn")
@@ -685,6 +752,8 @@ namespace Mesh247.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Mesh247.Domain.Entities.ApplicationUser", b =>
                 {
                     b.Navigation("CheckIns");
+
+                    b.Navigation("PasswordResetOtps");
 
                     b.Navigation("RefreshTokens");
 
