@@ -8,6 +8,8 @@ using Mesh247.Infrastructure.Identity;
 using Mesh247.Infrastructure.Persistence.Data;
 using Mesh247.Infrastructure.Persistence.Repositories;
 using Mesh247.Infrastructure.Services.Email;
+using Mesh247.Infrastructure.Services.Ml;
+using Mesh247.Infrastructure.Services.RiskClassification;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +44,8 @@ public static class DependencyInjection
 
         services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
+        services.AddScoped<IWorkProfileRepository, WorkProfileRepository>();
+        services.AddScoped<ICheckInRepository, CheckInRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         services.AddIdentityCore<ApplicationUser>(options =>
@@ -86,6 +90,46 @@ public static class DependencyInjection
             });
 
         services.Configure<EmailSettings>(configuration.GetSection(EmailSettings.SectionName));
+
+        services.AddOptions<MlServiceOptions>()
+            .Bind(configuration.GetSection(MlServiceOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate(
+                options => string.IsNullOrWhiteSpace(options.BaseUrl) ||
+                           Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out _),
+                "MlService:BaseUrl must be a valid absolute URI when specified.")
+            .ValidateOnStart();
+
+        services.AddHttpClient<IMlPredictionService, FastApiMlPredictionService>((serviceProvider, client) =>
+        {
+            var mlOptions = serviceProvider.GetRequiredService<IOptions<MlServiceOptions>>().Value;
+
+            if (!string.IsNullOrWhiteSpace(mlOptions.BaseUrl) &&
+                Uri.TryCreate(mlOptions.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute, out var baseUri))
+            {
+                client.BaseAddress = baseUri;
+            }
+
+            client.Timeout = TimeSpan.FromSeconds(mlOptions.TimeoutSeconds);
+        });
+
+        services.AddOptions<RiskClassificationOptions>()
+            .Bind(configuration.GetSection(RiskClassificationOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate(
+                options => options.IsValid(),
+                "RiskClassification thresholds are invalid. Ensure LowMaximum >= 0, ModerateMaximum <= 1, and LowMaximum < ModerateMaximum.")
+            .ValidateOnStart();
+
+        services.AddOptions<CheckInRetryOptions>()
+            .Bind(configuration.GetSection(CheckInRetryOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate(
+                options => options.IsValid(),
+                "CheckInRetry:MaxAttempts must be at least 1.")
+            .ValidateOnStart();
+
+        services.AddSingleton<IRiskClassifier, RiskClassifier>();
 
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IIdentityAuthService, IdentityAuthService>();

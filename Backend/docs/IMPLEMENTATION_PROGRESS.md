@@ -17,9 +17,9 @@
 
 ## 2. Current Status
 
-- **Current Phase:** Phase 5.1 (Password Recovery) Completed — Ready for Work Profile APIs
-- **Last Completed Task:** Implemented and verified `POST /api/auth/forgot-password` and `POST /api/auth/reset-password` using ASP.NET Core Identity's built-in password reset tokens (no extra DB tables or migrations), `IEmailService` / `SmtpEmailService` with Development-only pickup file fallback (disabled in Production), clean build (`0` warnings, `0` errors), and full end-to-end HTTP verification.
-- **Next Task:** Confirm open Work Profile decisions (`WorkHoursPerDay` allowed range/precision, `Designation` 0–5 labels, `GET /work-profile` before initial setup) and implement Work Profile APIs.
+- **Current Phase:** Phase 7 (Check-in Feature) Completed — Ready for ML Integration
+- **Last Completed Task:** Implemented and verified Check-in submission and retrieval (`POST /api/check-ins`, `GET /api/check-ins`, `GET /api/check-ins/{checkInId}`), `ICheckInRepository` / `CheckInRepository`, `IUnitOfWork.CheckIns`, atomic transactional persistence of `CheckIn` (`Pending`) + immutable `CheckInProfileSnapshot`, `double` `MentalFatigueScore` (`0.0–10.0`), `PagedResult<T>`, clean build (`0` warnings, `0` errors), and all 13 live verification scenarios.
+- **Next Task:** Verify live FastAPI `/openapi.json` contract and begin ML Integration (Phase 8).
 
 ---
 
@@ -160,32 +160,68 @@
 
 ---
 
-### Phase 5: Work Profile APIs
-- **Status:** Not Started
-- **Implemented Components:** Domain entity (`WorkProfile`), enums (`Gender`, `CompanyType`), and EF Core configuration completed in Phase 4.
-- **Files Created or Modified:** None for Application/WebApi yet.
-- **Tests and Build Status:** Not run.
-- **Remaining Tasks:**
-  - Implement `GetWorkProfileQuery`, `UpsertWorkProfileCommand`, validators, DTOs, and `WorkProfileController` (plus specialized repository only if needed).
-- **Known Issues:**
-  - Open decisions pending: `WorkHoursPerDay` allowed range and decimal precision, `Designation` 0–5 labels, `Gender` nullability, and `GET /work-profile` behavior before initial profile creation (`404` vs. `200` with `isComplete: false`).
+### Phase 6: Work Profile Feature
+- **Status:** Completed
+- **Implemented Components:**
+  - **Repository & Unit of Work:** Added `IWorkProfileRepository` (`GetByUserIdAsync`, `ExistsByUserIdAsync`) and `WorkProfileRepository` inheriting `Repository<WorkProfile>` (zero `IQueryable<T>` exposed outside Infrastructure). Exposed `WorkProfiles` on `IUnitOfWork` / `UnitOfWork` via DI injection. Added `DuplicateRecordException` in Application and SQL unique-violation (`2601`/`2627`) translation in `UnitOfWork.SaveChangesAsync` so concurrent profile creation returns `409 Conflict` safely instead of `500`.
+  - **DTOs & Explicit Mapping:** `CreateWorkProfileRequestDto`, `UpdateWorkProfileRequestDto`, `WorkProfileResponseDto` (never accepting or exposing `UserId` or internal entity `Id`), and `WorkProfileMapping` (maps `"Female"`/`"Male"`, `"Product"`/`"Service"`, `"Yes"`/`"No"` ↔ `bool`, and normalizes `CreatedAtUtc`/`UpdatedAtUtc` to `DateTimeKind.Utc`). No AutoMapper added.
+  - **CQRS Vertical Slices & FluentValidation:** `CreateWorkProfile` (`Command`/`Validator`/`Handler`), `GetMyWorkProfile` (`Query`/`Validator`/`Handler`), and `UpdateMyWorkProfile` (`Command`/`Validator`/`Handler`) running through MediatR `ValidationBehavior<,>`.
+  - **WebApi Controller (`WorkProfileController`, `[Authorize]`, `api/work-profile`):**
+    - `POST /api/work-profile`: `201 Created` (`WorkProfileResponseDto`), `400` (`ValidationProblemDetails`), `401`, `409` (`ProblemDetails`).
+    - `GET /api/work-profile/me`: `200 OK` (`WorkProfileResponseDto`), `401`, `404` (`ProblemDetails`).
+    - `PUT /api/work-profile/me`: `200 OK` (`WorkProfileResponseDto`), `400` (`ValidationProblemDetails`), `401`, `404` (`ProblemDetails`). Preserves `CreatedAtUtc` and updates `UpdatedAtUtc`.
+- **Database Impact:** Zero schema changes and zero new migrations (uses existing `WorkProfiles` table and unique index `IX_WorkProfiles_UserId`).
+- **Files Created or Modified:**
+  - Created: `Backend/src/Mesh247.Application/Common/Exceptions/DuplicateRecordException.cs`, `Backend/src/Mesh247.Application/Interfaces/Repositories/IWorkProfileRepository.cs`, `Backend/src/Mesh247.Application/Dtos/WorkProfiles/WorkProfileDtos.cs`, `Backend/src/Mesh247.Application/Features/WorkProfiles/WorkProfileMapping.cs`, `Backend/src/Mesh247.Application/Features/WorkProfiles/Commands/CreateWorkProfile/{CreateWorkProfileCommand,CreateWorkProfileCommandValidator,CreateWorkProfileCommandHandler}.cs`, `Backend/src/Mesh247.Application/Features/WorkProfiles/Queries/GetMyWorkProfile/{GetMyWorkProfileQuery,GetMyWorkProfileQueryValidator,GetMyWorkProfileQueryHandler}.cs`, `Backend/src/Mesh247.Application/Features/WorkProfiles/Commands/UpdateMyWorkProfile/{UpdateMyWorkProfileCommand,UpdateMyWorkProfileCommandValidator,UpdateMyWorkProfileCommandHandler}.cs`, `Backend/src/Mesh247.Infrastructure/Persistence/Repositories/WorkProfileRepository.cs`, `Backend/src/Mesh247.WebApi/Controllers/WorkProfileController.cs`.
+  - Modified: `Backend/src/Mesh247.Application/Interfaces/IUnitOfWork.cs`, `Backend/src/Mesh247.Infrastructure/Persistence/Repositories/UnitOfWork.cs`, `Backend/src/Mesh247.Infrastructure/DependencyInjection.cs`, `Backend/docs/IMPLEMENTATION_PROGRESS.md`.
+- **Tests and Build Status:**
+  - Build command: `dotnet build .\Mesh247.sln --no-incremental -warnaserror` (in `Backend/`) — Succeeded (`0` warnings, `0` errors).
+  - Live End-to-End HTTP Verification (against LocalDB `Mesh247Db`, ephemeral test users cleaned up afterward):
+    - Unauthenticated `POST`/`GET`/`PUT` → `401`.
+    - `GET`/`PUT` when no profile exists → `404`.
+    - Validation: invalid `Gender`, invalid `CompanyType`, `Designation` `-1` and `6`, invalid `WfhSetupAvailable` → `400`.
+    - `POST` valid profile (with spoofed `userId` in payload) → `201`; DB confirmed owner is authenticated User A (`0` rows for spoofed User B); response does not expose `userId`; `WorkHoursPerDay` stored & returned.
+    - Duplicate `POST` for same user → `409`.
+    - `GET` existing profile → `200`.
+    - `PUT` existing profile → `200`; `CreatedAtUtc` preserved verbatim with UTC `Z` suffix (`CREATED_EXACT_MATCH=True`, `CREATED_ENDS_WITH_Z=True`), `UpdatedAtUtc` advanced (`UPDATED_ADVANCED=True`).
+    - Cross-user isolation: User B `GET`/`PUT` → `404`; User A's profile remained unchanged.
+- **Remaining Tasks:** None for Phase 6.
+- **Deferred Issues:** Exact product min/max bounds for `WorkHoursPerDay` (currently validated as non-negative numeric fitting SQL `decimal(5,2)` without inventing arbitrary upper bounds) and user-facing labels for `Designation` `0–5`.
 
 ---
 
-### Phase 6: Check-in Management APIs
-- **Status:** Not Started
-- **Implemented Components:** Domain entities (`CheckIn`, `CheckInProfileSnapshot`, `Prediction`, `PredictionExplanation`, `PredictionAttempt`), enums, and EF Core configurations completed in Phase 4.
-- **Files Created or Modified:** None for Application/WebApi yet.
-- **Tests and Build Status:** Not run.
-- **Remaining Tasks:**
-  - Implement specialized repositories (`ICheckInRepository`, `IPredictionRepository`) with atomic `Processing` transition where required.
-  - Implement `SubmitCheckInCommand`, `RetryCheckInPredictionCommand`, `GetCheckInHistoryQuery`, `GetCheckInDetailsQuery`, validators, DTOs, and `CheckInsController`.
-- **Known Issues:**
-  - Open decisions pending: retry limits/backoff, stale `Processing` lock recovery, `Idempotency-Key` support, pagination defaults/limits, and exact `CheckInDetails` / `Retry` response DTOs.
+### Phase 7: Check-in Management APIs
+- **Status:** Completed *(Check-in submission & retrieval only; ML prediction & retry intentionally deferred to next phase)*
+- **Implemented Components:**
+  - **Repository & Unit of Work:** Added `ICheckInRepository` (`GetPagedByUserIdAsync`, `GetByIdAndUserIdWithSnapshotAsync`) and `CheckInRepository` inheriting `Repository<CheckIn>` (strictly scoped to authenticated `UserId`, `AsNoTracking()` reads, zero `IQueryable<T>` exposed outside Infrastructure). Exposed `CheckIns` on `IUnitOfWork` / `UnitOfWork` via DI injection.
+  - **Transactional Persistence:** `SubmitCheckInCommandHandler` checks for an existing `WorkProfile` (`400` if missing), generates `SubmittedAtUtc` server-side, creates immutable `CheckIn` (`ProcessingStatus = Pending`, `AttemptCount = 0`) and immutable `CheckInProfileSnapshot` (copying `Gender`, `CompanyType`, `Designation`, `WorkHoursPerDay`, `WfhSetupAvailable`, `CapturedAtUtc`), and persists both atomically inside `IUnitOfWork.ExecuteInTransactionAsync(...)`.
+  - **DTOs, Pagination & CQRS Slices:** `PagedResult<T>`, `SubmitCheckInRequestDto` (`double MentalFatigueScore`, `int ResourceAllocation`), `CheckInProfileSnapshotDto`, `CheckInResponseDto`, `CheckInHistoryItemDto`, `CheckInMapping` (normalizes UTC `DateTimeKind.Utc`), and three vertical slices (`SubmitCheckIn`, `GetCheckInHistory`, `GetCheckInById`) with FluentValidation (`MentalFatigueScore` finite `0.0–10.0`, `ResourceAllocation` `1–10`, `Page >= 1`, `PageSize 1–100`, optional `Status` enum filter).
+  - **WebApi Controller (`CheckInsController`, `[Authorize]`, `api/check-ins`):**
+    - `POST /api/check-ins`: `201 Created` (`CheckInResponseDto`), `400` (`ValidationProblemDetails` / `ProblemDetails`), `401`.
+    - `GET /api/check-ins`: `200 OK` (`PagedResult<CheckInHistoryItemDto>`, newest first), `400`, `401`.
+    - `GET /api/check-ins/{checkInId:guid}`: `200 OK` (`CheckInResponseDto` including immutable snapshot), `401`, `404` (nonexistent or not owned by current user).
+- **Database Impact:** Zero schema changes and zero new migrations (uses existing `CheckIns` and `CheckInProfileSnapshots` tables).
+- **Files Created or Modified:**
+  - Created: `Backend/src/Mesh247.Application/Common/Models/PagedResult.cs`, `Backend/src/Mesh247.Application/Interfaces/Repositories/ICheckInRepository.cs`, `Backend/src/Mesh247.Application/Dtos/CheckIns/CheckInDtos.cs`, `Backend/src/Mesh247.Application/Features/CheckIns/CheckInMapping.cs`, `Backend/src/Mesh247.Application/Features/CheckIns/Commands/SubmitCheckIn/{SubmitCheckInCommand,SubmitCheckInCommandValidator,SubmitCheckInCommandHandler}.cs`, `Backend/src/Mesh247.Application/Features/CheckIns/Queries/GetCheckInHistory/{GetCheckInHistoryQuery,GetCheckInHistoryQueryValidator,GetCheckInHistoryQueryHandler}.cs`, `Backend/src/Mesh247.Application/Features/CheckIns/Queries/GetCheckInById/{GetCheckInByIdQuery,GetCheckInByIdQueryValidator,GetCheckInByIdQueryHandler}.cs`, `Backend/src/Mesh247.Infrastructure/Persistence/Repositories/CheckInRepository.cs`, `Backend/src/Mesh247.WebApi/Controllers/CheckInsController.cs`.
+  - Modified: `Backend/src/Mesh247.Application/Interfaces/IUnitOfWork.cs`, `Backend/src/Mesh247.Infrastructure/Persistence/Repositories/UnitOfWork.cs`, `Backend/src/Mesh247.Infrastructure/DependencyInjection.cs`, `Backend/docs/IMPLEMENTATION_PROGRESS.md`.
+- **Tests and Build Status:**
+  - Build command: `dotnet build Backend\Mesh247.sln --no-incremental -warnaserror` — Succeeded (`0` warnings, `0` errors).
+  - Live End-to-End HTTP Verification (against LocalDB `Mesh247Db`, ephemeral test users cleaned up afterward):
+    - Unauthenticated `POST`/`GET`/`GET {id}` → `401`.
+    - Authenticated user without `WorkProfile` → `400`.
+    - Validation: `MentalFatigueScore` `-0.1` / `10.1` and `ResourceAllocation` `0` / `11` → `400`.
+    - Valid decimal submission (`6.5`, `7`) with spoofed `userId` & `submittedAtUtc` → `201` (`ProcessingStatus = Pending`, server-generated `SubmittedAtUtc`, exact snapshot captured).
+    - Second submission in same week (`7.25`, `8`) → `201`; `GET /api/check-ins` returned `totalCount = 2`, ordered newest first.
+    - Updating `WorkProfile` afterward left Check-in #1's snapshot unchanged (`SNAPSHOT_IMMUTABLE=True`), while Check-in #3 captured the updated profile (`NEW_CHECKIN_UPDATED_SNAP=True`).
+    - Cross-user isolation: User B saw `totalCount = 0` and got `404` on User A's `checkInId`.
+    - Invalid/nonexistent IDs: random GUID → `404`, empty GUID → `400`, non-GUID route → `404`.
+    - DB integrity: exact 3 `CheckIns`, 3 `CheckInProfileSnapshots`, 0 `Predictions`.
+- **Remaining Tasks:** None for Phase 7.
+- **Deferred Decisions / Known Limitations:** ML prediction execution, risk classification, `POST /api/check-ins/{checkInId}/retry`, `Idempotency-Key` support, and attaching `Prediction` / `topFactor` to Check-in responses are deferred to the ML Integration phase.
 
 ---
 
-### Phase 7: ML Integration
+### Phase 8: ML Integration
 - **Status:** Not Started
 - **Implemented Components:** None yet.
 - **Files Created or Modified:** None yet.

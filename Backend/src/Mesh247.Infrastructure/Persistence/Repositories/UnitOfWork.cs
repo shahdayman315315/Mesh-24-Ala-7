@@ -1,24 +1,37 @@
 using System.Collections.Concurrent;
+using Mesh247.Application.Common.Exceptions;
 using Mesh247.Application.Interfaces;
 using Mesh247.Application.Interfaces.Repositories;
 using Mesh247.Infrastructure.Persistence.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace Mesh247.Infrastructure.Persistence.Repositories;
 
 public class UnitOfWork : IUnitOfWork
 {
+    private const int SqlUniqueIndexViolation = 2601;
+    private const int SqlUniqueConstraintViolation = 2627;
+
     private readonly ApplicationDbContext _context;
     private readonly ConcurrentDictionary<Type, object> _repositories = new();
 
     public IRefreshTokenRepository RefreshTokens { get; }
 
+    public IWorkProfileRepository WorkProfiles { get; }
+
+    public ICheckInRepository CheckIns { get; }
+
     public UnitOfWork(
         ApplicationDbContext context,
-        IRefreshTokenRepository refreshTokens)
+        IRefreshTokenRepository refreshTokens,
+        IWorkProfileRepository workProfiles,
+        ICheckInRepository checkIns)
     {
         _context = context;
         RefreshTokens = refreshTokens;
+        WorkProfiles = workProfiles;
+        CheckIns = checkIns;
     }
 
     public IRepository<TEntity> Repository<TEntity>() where TEntity : class
@@ -28,9 +41,18 @@ public class UnitOfWork : IUnitOfWork
             _ => new Repository<TEntity>(_context));
     }
 
-    public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        return _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            return await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
+        {
+            throw new DuplicateRecordException(
+                "A record with the same unique key already exists.",
+                ex);
+        }
     }
 
     public async Task ExecuteInTransactionAsync(
@@ -55,5 +77,11 @@ public class UnitOfWork : IUnitOfWork
                 throw;
             }
         });
+    }
+
+    private static bool IsUniqueConstraintViolation(DbUpdateException exception)
+    {
+        return exception.InnerException is SqlException sqlEx &&
+               (sqlEx.Number == SqlUniqueIndexViolation || sqlEx.Number == SqlUniqueConstraintViolation);
     }
 }

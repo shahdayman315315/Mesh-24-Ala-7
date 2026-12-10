@@ -6,6 +6,10 @@ public interface IUnitOfWork
 {
     IRefreshTokenRepository RefreshTokens { get; }
 
+    IWorkProfileRepository WorkProfiles { get; }
+
+    ICheckInRepository CheckIns { get; }
+
     IRepository<TEntity> Repository<TEntity>() where TEntity : class;
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

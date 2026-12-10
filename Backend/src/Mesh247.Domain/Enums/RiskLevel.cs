@@ -2,7 +2,8 @@ namespace Mesh247.Domain.Enums;
 
 public enum RiskLevel
 {
-    Low,
-    Moderate,
-    High
+    Unclassified = 0,
+    Low = 1,
+    Moderate = 2,
+    High = 3
 }

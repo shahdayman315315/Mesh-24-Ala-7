@@ -25,7 +25,7 @@ public class Prediction : BaseEntity
         }
     }
 
-    public RiskLevel RiskLevel { get; set; }
+    public RiskLevel RiskLevel { get; set; } = RiskLevel.Unclassified;
 
     public string ModelName { get; set; } = string.Empty;
 
