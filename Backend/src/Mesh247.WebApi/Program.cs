@@ -80,22 +80,13 @@ using (var scope = app.Services.CreateScope())
 
 app.UseExceptionHandler();
 
-<<<<<<< HEAD
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
-else
-{
-    app.UseHttpsRedirection();
-}
-=======
 app.UseSwagger();
 app.UseSwaggerUI();
 
-app.UseHttpsRedirection();
->>>>>>> bea2729aa3b816f47e821f4e8b8fcd00ce01a3d0
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseAuthentication();
 app.UseAuthorization();
