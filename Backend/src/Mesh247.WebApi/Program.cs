@@ -2,6 +2,7 @@ using Mesh247.Application;
 using Mesh247.Infrastructure;
 using Mesh247.Infrastructure.Persistence.Data;
 using Mesh247.WebApi.Middleware;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -71,13 +72,16 @@ if (args.Contains("--verify-db", StringComparer.OrdinalIgnoreCase))
     }
 }
 
+using (var scope = app.Services.CreateScope())
+{
+    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await dbContext.Database.MigrateAsync();
+}
+
 app.UseExceptionHandler();
 
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-}
+app.UseSwagger();
+app.UseSwaggerUI();
 
 app.UseHttpsRedirection();
 
