@@ -133,6 +133,9 @@ namespace Mesh247.Infrastructure.Persistence.Migrations
                     b.Property<int>("ResourceAllocation")
                         .HasColumnType("int");
 
+                    b.Property<DateOnly?>("SubmissionDateLocal")
+                        .HasColumnType("date");
+
                     b.Property<DateTime>("SubmittedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -144,6 +147,10 @@ namespace Mesh247.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ProcessingStatus", "SubmittedAtUtc");
+
+                    b.HasIndex("UserId", "SubmissionDateLocal")
+                        .IsUnique()
+                        .HasFilter("[SubmissionDateLocal] IS NOT NULL");
 
                     b.HasIndex("UserId", "SubmittedAtUtc")
                         .IsDescending(false, true);

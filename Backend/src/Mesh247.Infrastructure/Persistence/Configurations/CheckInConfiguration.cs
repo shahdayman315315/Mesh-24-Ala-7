@@ -32,6 +32,9 @@ public sealed class CheckInConfiguration : IEntityTypeConfiguration<CheckIn>
         builder.Property(c => c.SubmittedAtUtc)
             .IsRequired();
 
+        builder.Property(c => c.SubmissionDateLocal)
+            .HasColumnType("date");
+
         builder.Property(c => c.MentalFatigueScore)
             .IsRequired();
 
@@ -55,6 +58,10 @@ public sealed class CheckInConfiguration : IEntityTypeConfiguration<CheckIn>
 
         builder.HasIndex(c => new { c.UserId, c.SubmittedAtUtc })
             .IsDescending(false, true);
+
+        builder.HasIndex(c => new { c.UserId, c.SubmissionDateLocal })
+            .IsUnique()
+            .HasFilter("[SubmissionDateLocal] IS NOT NULL");
 
         builder.HasIndex(c => new { c.ProcessingStatus, c.SubmittedAtUtc });
 

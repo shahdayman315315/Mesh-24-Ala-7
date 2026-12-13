@@ -171,4 +171,22 @@ public class CheckInRepository : Repository<CheckIn>, ICheckInRepository
                 x.ModelVersion))
             .ToList();
     }
+
+    public Task<bool> ExistsForUserOnDateAsync(
+        string userId,
+        DateOnly submissionDateLocal,
+        DateTime dayStartUtc,
+        DateTime dayEndUtc,
+        CancellationToken cancellationToken = default)
+    {
+        return DbSet
+            .AsNoTracking()
+            .AnyAsync(
+                c => c.UserId == userId &&
+                     (c.SubmissionDateLocal == submissionDateLocal ||
+                      (c.SubmissionDateLocal == null &&
+                       c.SubmittedAtUtc >= dayStartUtc &&
+                       c.SubmittedAtUtc < dayEndUtc)),
+                cancellationToken);
+    }
 }

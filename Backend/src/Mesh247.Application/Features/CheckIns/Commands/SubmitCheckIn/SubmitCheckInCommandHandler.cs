@@ -14,18 +14,24 @@ namespace Mesh247.Application.Features.CheckIns.Commands.SubmitCheckIn;
 public sealed class SubmitCheckInCommandHandler
     : IRequestHandler<SubmitCheckInCommand, Result<CheckInResponseDto>>
 {
+    private const string DailyLimitTitle = "Daily check-in limit reached";
+    private const string DailyLimitDetail = "You have already submitted a Check-in today. You can submit a new Check-in tomorrow.";
+
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMlPredictionService _mlPredictionService;
     private readonly IRiskClassifier _riskClassifier;
+    private readonly IAppClock _appClock;
 
     public SubmitCheckInCommandHandler(
         IUnitOfWork unitOfWork,
         IMlPredictionService mlPredictionService,
-        IRiskClassifier riskClassifier)
+        IRiskClassifier riskClassifier,
+        IAppClock appClock)
     {
         _unitOfWork = unitOfWork;
         _mlPredictionService = mlPredictionService;
         _riskClassifier = riskClassifier;
+        _appClock = appClock;
     }
 
     public async Task<Result<CheckInResponseDto>> Handle(
@@ -45,12 +51,25 @@ public sealed class SubmitCheckInCommandHandler
                 400);
         }
 
-        var submittedUtc = DateTime.UtcNow;
+        var submittedUtc = _appClock.UtcNow;
+        var submissionDateLocal = _appClock.GetLocalDate(submittedUtc);
+        var (dayStartUtc, dayEndUtc) = _appClock.GetUtcBoundsForLocalDate(submissionDateLocal);
+
+        if (await _unitOfWork.CheckIns.ExistsForUserOnDateAsync(
+                request.UserId,
+                submissionDateLocal,
+                dayStartUtc,
+                dayEndUtc,
+                cancellationToken))
+        {
+            return Result<CheckInResponseDto>.Failure(DailyLimitTitle, DailyLimitDetail, 409);
+        }
 
         var checkIn = new CheckIn
         {
             UserId = request.UserId,
             SubmittedAtUtc = submittedUtc,
+            SubmissionDateLocal = submissionDateLocal,
             MentalFatigueScore = request.MentalFatigueScore,
             ResourceAllocation = request.ResourceAllocation,
             ProcessingStatus = ProcessingStatus.Pending,
@@ -69,13 +88,22 @@ public sealed class SubmitCheckInCommandHandler
             CapturedAtUtc = submittedUtc
         };
 
-        // Transaction 1: Persist CheckIn and immutable ProfileSnapshot atomically before any ML call.
-        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        try
         {
-            await _unitOfWork.CheckIns.AddAsync(checkIn, ct);
-            await _unitOfWork.Repository<CheckInProfileSnapshot>().AddAsync(snapshot, ct);
-            await _unitOfWork.SaveChangesAsync(ct);
-        }, cancellationToken);
+            // Transaction 1: Persist CheckIn and immutable ProfileSnapshot atomically before any ML call.
+            // The filtered unique index on (UserId, SubmissionDateLocal) enforces one Check-in per calendar day
+            // even under concurrent submission requests.
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                await _unitOfWork.CheckIns.AddAsync(checkIn, ct);
+                await _unitOfWork.Repository<CheckInProfileSnapshot>().AddAsync(snapshot, ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+            }, cancellationToken);
+        }
+        catch (DuplicateRecordException)
+        {
+            return Result<CheckInResponseDto>.Failure(DailyLimitTitle, DailyLimitDetail, 409);
+        }
 
         // Transaction 2: Transition CheckIn to Processing and record PredictionAttempt before calling FastAPI.
         var attemptStartedUtc = DateTime.UtcNow;

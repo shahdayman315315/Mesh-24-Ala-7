@@ -13,6 +13,7 @@ using Mesh247.Application.Interfaces.Services;
 using Mesh247.Domain.Entities;
 using Mesh247.Domain.Enums;
 using Mesh247.Infrastructure.Services.RiskClassification;
+using Mesh247.Infrastructure.Services.Time;
 using Microsoft.Extensions.Options;
 
 namespace Mesh247.UnitTests.Features.CheckIns;
@@ -25,6 +26,9 @@ public sealed class CheckInMlIntegrationTests
             LowMaximum = 0.33,
             ModerateMaximum = 0.66
         }));
+
+    private static IAppClock CreateDefaultClock() =>
+        new AppClock(Options.Create(new ApplicationTimeOptions { TimeZoneId = "Africa/Cairo" }));
 
     private static WorkProfile CreateProfile(string userId) => new()
     {
@@ -101,7 +105,7 @@ public sealed class CheckInMlIntegrationTests
             return MlPredictionCallResult.Success(CreateSuccessMlResponse(), 200);
         });
 
-        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier());
+        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier(), CreateDefaultClock());
         var result = await handler.Handle(new SubmitCheckInCommand("user-a", 6.5, 7), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -211,7 +215,7 @@ public sealed class CheckInMlIntegrationTests
             },
             200));
 
-        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier());
+        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier(), CreateDefaultClock());
         var result = await handler.Handle(new SubmitCheckInCommand("user-a", 4.0, 5), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -251,7 +255,7 @@ public sealed class CheckInMlIntegrationTests
         var mlService = new FakeMlPredictionService(_ =>
             MlPredictionCallResult.Failure(errorCode, isRetryable, httpStatusCode));
 
-        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier());
+        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier(), CreateDefaultClock());
         var result = await handler.Handle(new SubmitCheckInCommand("user-a", 7.5, 8), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -286,7 +290,7 @@ public sealed class CheckInMlIntegrationTests
         var mlService = new FakeMlPredictionService(_ =>
             MlPredictionCallResult.Success(CreateSuccessMlResponse(), 200));
 
-        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier());
+        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier(), CreateDefaultClock());
         var result = await handler.Handle(new SubmitCheckInCommand("user-a", 5.5, 6), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -306,7 +310,7 @@ public sealed class CheckInMlIntegrationTests
         var mlService = new FakeMlPredictionService(_ =>
             MlPredictionCallResult.Success(CreateSuccessMlResponse(), 200));
 
-        var submitHandler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier());
+        var submitHandler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier(), CreateDefaultClock());
         var submitResult = await submitHandler.Handle(new SubmitCheckInCommand("user-a", 6.5, 7), CancellationToken.None);
         var checkInId = submitResult.Data!.CheckInId;
 
@@ -354,7 +358,7 @@ public sealed class CheckInMlIntegrationTests
         var mlService = new FakeMlPredictionService(_ =>
             MlPredictionCallResult.Success(CreateSuccessMlResponse(score), 200));
 
-        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier());
+        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier(), CreateDefaultClock());
         var result = await handler.Handle(new SubmitCheckInCommand("user-a", 5.0, 5), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -379,7 +383,7 @@ public sealed class CheckInMlIntegrationTests
         var mlService = new FakeMlPredictionService(_ =>
             MlPredictionCallResult.Success(CreateSuccessMlResponse(invalidScore), 200));
 
-        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier());
+        var handler = new SubmitCheckInCommandHandler(uow, mlService, CreateDefaultRiskClassifier(), CreateDefaultClock());
         var result = await handler.Handle(new SubmitCheckInCommand("user-a", 5.0, 5), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -650,5 +654,18 @@ public sealed class CheckInMlIntegrationTests
             int count,
             CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
+
+        public Task<bool> ExistsForUserOnDateAsync(
+            string userId,
+            DateOnly submissionDateLocal,
+            DateTime dayStartUtc,
+            DateTime dayEndUtc,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Store.Any(c =>
+                c.UserId == userId &&
+                (c.SubmissionDateLocal == submissionDateLocal ||
+                 (c.SubmissionDateLocal == null &&
+                  c.SubmittedAtUtc >= dayStartUtc &&
+                  c.SubmittedAtUtc < dayEndUtc))));
     }
 }

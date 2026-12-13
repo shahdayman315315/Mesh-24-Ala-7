@@ -10,6 +10,7 @@ using Mesh247.Infrastructure.Persistence.Repositories;
 using Mesh247.Infrastructure.Services.Email;
 using Mesh247.Infrastructure.Services.Ml;
 using Mesh247.Infrastructure.Services.RiskClassification;
+using Mesh247.Infrastructure.Services.Time;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -135,8 +136,17 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddOptions<ApplicationTimeOptions>()
+            .Bind(configuration.GetSection(ApplicationTimeOptions.SectionName))
+            .ValidateDataAnnotations()
+            .Validate(
+                options => AppClock.TryResolveTimeZone(options.TimeZoneId, out _),
+                "ApplicationTime:TimeZoneId must be a valid system timezone identifier.")
+            .ValidateOnStart();
+
         services.AddSingleton<IRiskClassifier, RiskClassifier>();
         services.AddSingleton<IOtpService, OtpService>();
+        services.AddSingleton<IAppClock, AppClock>();
 
         services.AddScoped<ITokenService, TokenService>();
         services.AddScoped<IIdentityAuthService, IdentityAuthService>();

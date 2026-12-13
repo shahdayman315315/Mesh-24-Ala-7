@@ -9,6 +9,8 @@ public class CheckIn : BaseEntity
 
     public DateTime SubmittedAtUtc { get; init; } = DateTime.UtcNow;
 
+    public DateOnly? SubmissionDateLocal { get; init; }
+
     public double MentalFatigueScore { get; init; }
 
     public int ResourceAllocation { get; init; }

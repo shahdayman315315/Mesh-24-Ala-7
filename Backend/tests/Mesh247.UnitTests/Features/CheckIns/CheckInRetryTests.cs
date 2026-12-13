@@ -14,6 +14,7 @@ using Mesh247.Application.Interfaces.Services;
 using Mesh247.Domain.Entities;
 using Mesh247.Domain.Enums;
 using Mesh247.Infrastructure.Services.RiskClassification;
+using Mesh247.Infrastructure.Services.Time;
 using Microsoft.Extensions.Options;
 
 namespace Mesh247.UnitTests.Features.CheckIns;
@@ -26,6 +27,9 @@ public sealed class CheckInRetryTests
             LowMaximum = 0.33,
             ModerateMaximum = 0.66
         }));
+
+    private static IAppClock CreateDefaultClock() =>
+        new AppClock(Options.Create(new ApplicationTimeOptions { TimeZoneId = "Africa/Cairo" }));
 
     private static IOptions<CheckInRetryOptions> CreateRetryOptions(int maxAttempts = 3) =>
         Options.Create(new CheckInRetryOptions { MaxAttempts = maxAttempts });
@@ -94,7 +98,7 @@ public sealed class CheckInRetryTests
         var failingMl = new FakeMlPredictionService(_ =>
             Task.FromResult(MlPredictionCallResult.Failure("ML_UNAVAILABLE", isRetryable: true, httpStatusCode: 503)));
 
-        var submitHandler = new SubmitCheckInCommandHandler(uow, failingMl, CreateDefaultRiskClassifier());
+        var submitHandler = new SubmitCheckInCommandHandler(uow, failingMl, CreateDefaultRiskClassifier(), CreateDefaultClock());
         var submitResult = await submitHandler.Handle(new SubmitCheckInCommand(userId, 7.5, 8), CancellationToken.None);
 
         Assert.True(submitResult.IsSuccess);
@@ -827,5 +831,23 @@ public sealed class CheckInRetryTests
             int count,
             CancellationToken cancellationToken = default) =>
             throw new NotImplementedException();
+
+        public Task<bool> ExistsForUserOnDateAsync(
+            string userId,
+            DateOnly submissionDateLocal,
+            DateTime dayStartUtc,
+            DateTime dayEndUtc,
+            CancellationToken cancellationToken = default)
+        {
+            lock (Sync)
+            {
+                return Task.FromResult(Store.Any(c =>
+                    c.UserId == userId &&
+                    (c.SubmissionDateLocal == submissionDateLocal ||
+                     (c.SubmissionDateLocal == null &&
+                      c.SubmittedAtUtc >= dayStartUtc &&
+                      c.SubmittedAtUtc < dayEndUtc))));
+            }
+        }
     }
 }

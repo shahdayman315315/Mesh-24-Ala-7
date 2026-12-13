@@ -49,4 +49,11 @@ public interface ICheckInRepository : IRepository<CheckIn>
         string userId,
         int count,
         CancellationToken cancellationToken = default);
+
+    Task<bool> ExistsForUserOnDateAsync(
+        string userId,
+        DateOnly submissionDateLocal,
+        DateTime dayStartUtc,
+        DateTime dayEndUtc,
+        CancellationToken cancellationToken = default);
 }
